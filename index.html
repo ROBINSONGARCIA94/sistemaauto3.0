@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ANEC | Sistema de Autorización</title>
+  <style>
+    :root{
+      --bg-1:#0b1220; --glass:rgba(255,255,255,.10); --stroke:rgba(255,255,255,.18);
+      --text:#eaf0ff; --muted:#aeb9da; --accent:#66aaff; --radius:18px; --blur:18px;
+      --shadow:0 30px 60px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.07);
+    }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{
+      margin:0; color:var(--text);
+      font-family: ui-sans-serif, -apple-system, Segoe UI, Inter, Roboto, system-ui;
+      background:
+        radial-gradient(1200px 800px at 10% 0%, #1a2860 0%, transparent 60%),
+        radial-gradient(900px 700px at 100% 100%, #163b70 0%, transparent 60%),
+        linear-gradient(180deg, var(--bg-1), #0c1324 60%, #0a1020 100%);
+      overflow:hidden;
+    }
+    .glass{background:var(--glass);backdrop-filter: blur(var(--blur));-webkit-backdrop-filter: blur(var(--blur));
+      border:1px solid var(--stroke);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .btn{display:inline-flex;align-items:center;gap:.6rem;padding:.75rem 1rem;border-radius:12px;
+      border:1px solid var(--stroke);cursor:pointer;background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));color:var(--text)}
+    .btn.primary{background:linear-gradient(180deg,#77b7ff,#3a86ff);color:#fff;border-color:transparent}
+    .btn.danger{background:linear-gradient(180deg,#ff8585,#ff5a5a);color:#fff;border-color:transparent}
+    .btn.ghost{background:transparent}
+    input,select,textarea{width:100%;padding:.85rem 1rem;border-radius:12px;border:1px solid var(--stroke);
+      outline:none;background:rgba(255,255,255,.06);color:var(--text)}
+    label{display:block;font-size:.9rem;color:var(--muted);margin:.35rem 0 .3rem}
+    .hint{font-size:.82rem;color:var(--muted)} .muted{color:var(--muted)}
+    .screen{display:none;height:100dvh}.screen.visible{display:block}
+    .app{position:relative;height:100dvh;display:grid;grid-template-columns:260px 1fr;grid-template-rows:64px 1fr;
+      grid-template-areas:"side top" "side main";gap:16px;padding:16px}
+    .topbar{grid-area:top;display:flex;align-items:center;gap:12px;padding:10px 16px}
+    .sidebar{grid-area:side;display:flex;flex-direction:column;gap:12px;padding:16px}
+    .main{grid-area:main;overflow:auto;padding-right:4px}
+    .tag{display:inline-flex;gap:.4rem;align-items:center;padding:.3rem .6rem;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--muted);font-size:.8rem}
+    .pill{border-radius:999px;padding:.35rem .7rem;background:rgba(255,255,255,.08);border:1px solid var(--stroke)}
+    .nav-group{display:flex;flex-direction:column;gap:8px}
+    .tab{width:100%;display:flex;align-items:center;gap:.8rem;padding:.75rem .9rem;border-radius:12px;border:1px solid var(--stroke);
+      background:rgba(255,255,255,.05);color:var(--text);cursor:pointer}
+    .tab.active{background:linear-gradient(180deg,#7bb6ff,#3a86ff);border-color:transparent;color:#fff}
+    .page{max-width:1400px;margin:0 auto;padding:4px 4px 24px}
+    .section{margin-bottom:18px}.card{padding:16px}
+    .grid{display:grid;gap:12px}.row{display:flex;gap:12px;flex-wrap:wrap}.col{flex:1 1 260px}
+    .cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media (max-width:900px){.app{grid-template-columns:1fr;grid-template-rows:64px auto 1fr;grid-template-areas:"top" "side" "main"} .cols-2{grid-template-columns:1fr}}
+    table{width:100%;border-collapse:separate;border-spacing:0;border-radius:14px;border:1px solid var(--stroke);overflow:hidden}
+    thead th{background:rgba(255,255,255,.06);text-align:left;padding:.7rem;position:sticky;top:0;z-index:1}
+    tbody td{padding:.7rem;border-top:1px solid var(--stroke)} tbody tr:hover td{background:rgba(255,255,255,.03)}
+    .right{margin-left:auto}.hidden{display:none !important}
+    /* Animación colapsable para el formulario de empresas */
+    .collapse{overflow:hidden; max-height:0; opacity:0; transition:max-height .35s ease, opacity .25s ease;}
+    .collapse.open{max-height:1000px; opacity:1;}
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <section id="screen-login" class="screen visible">
+    <div style="height:100%;display:grid;place-items:center;padding:2rem">
+      <div class="glass" style="width:min(440px,92vw);padding:2rem">
+        <div style="text-align:center;margin-bottom:1rem">
+          <span class="tag">ANEC S.A.S</span>
+          <h1 style="margin:.4rem 0">Ingreso al Sistema</h1>
+          <div class="hint">Validación y Autorización de Cheques</div>
+        </div>
+        <div class="grid">
+          <div><label>Usuario</label><input id="login-user" placeholder="admin" autocomplete="username"/></div>
+          <div><label>Contraseña</label><input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password"/></div>
+          <button class="btn primary" id="btn-login">Ingresar</button>
+          <div class="hint">Usuario por defecto: <b>admin</b> / <b>1234</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <section id="screen-app" class="screen">
+    <div class="app">
+      <div class="topbar glass">
+        <div style="display:flex;align-items:center;gap:.7rem">
+          <div style="width:36px;height:36px;border-radius:12px;background:linear-gradient(180deg,#7fb7ff,#3a86ff)"></div>
+          <div>
+            <div style="font-weight:700">Analistas Empresariales del Ecuador</div>
+            <div class="hint">Sistema de Autorización</div>
+          </div>
+        </div>
+        <span class="right pill" id="current-user-pill"></span>
+      </div>
+
+      <aside class="sidebar glass">
+        <div class="tag" style="justify-content:center;">Menú</div>
+        <div id="tabs" class="nav-group">
+          <button data-tab="solicitar" class="tab active">Solicitar autorización</button>
+          <button data-tab="empresas" class="tab">Empresas</button>
+          <button data-tab="historial" class="tab">Historial</button>
+          <button data-tab="devoluciones" class="tab">Devoluciones</button>
+          <button data-tab="usuarios" class="tab">Usuarios</button>
+          <button id="btn-logout" class="tab">Salir</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="page">
+
+          <!-- SOLICITAR -->
+          <section id="tab-solicitar" class="section">
+            <div class="glass card" style="max-width:980px;margin:0 auto 12px">
+              <div class="row" style="align-items:center">
+                <span class="tag">Formulario</span>
+                <span class="right hint">Enter avanza campos</span>
+              </div>
+
+              <div class="grid">
+                <div class="row">
+                  <div class="col">
+                    <label>Código empresa</label>
+                    <input id="sa-cod" maxlength="3" inputmode="numeric" placeholder="Ej. 123"/>
+                  </div>
+                  <div class="col">
+                    <label>&nbsp;</label>
+                    <div class="pill">Empresa: <b id="sa-empresa">—</b></div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="col">
+                    <label>Banco</label>
+                    <select id="sa-banco">
+                      <option value="">Seleccione…</option>
+                      <option>Banco Pichincha</option>
+                      <option>Banco Guayaquil</option>
+                      <option>Produbanco</option>
+                      <option>Banco del Pacífico</option>
+                      <option>Cooperativa</option>
+                    </select>
+                  </div>
+                  <div class="col">
+                    <label>Número de cuenta</label>
+                    <input id="sa-cuenta" placeholder="000-000-0000"/>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="col"><label>Número de cheque</label><input id="sa-cheque" placeholder="Ej. 123456"/></div>
+                  <div class="col"><label>Valor (USD)</label><input id="sa-valor" type="number" step="0.01" min="0"/></div>
+                </div>
+
+                <div class="row">
+                  <div class="col"><label>Cédula / RUC del cliente</label><input id="sa-id" placeholder="1712345678"/></div>
+                  <div class="col"><label>Nombre / Razón social</label><input id="sa-nombre" placeholder="Nombre del cliente"/></div>
+                </div>
+
+                <div class="row">
+                  <div class="col"><label>Teléfono</label><input id="sa-telefono" placeholder="099 999 9999"/></div>
+                  <div class="col" id="wrap-plazo"><label>Plazo máximo</label><input id="sa-plazo" disabled/></div>
+                </div>
+
+                <div id="wrap-fecha-cobro" class="row hidden">
+                  <div class="col"><label>Fecha de cobro (posfechado/letra)</label><input id="sa-fecha" type="date"/></div>
+                </div>
+
+                <div class="row" style="gap:.6rem">
+                  <button class="btn primary" id="btn-solicitar">Solicitar autorización</button>
+                  <button class="btn ghost" id="btn-nueva">Nueva autorización</button>
+                  <!-- Este pill se oculta por completo -->
+                  <span id="sa-result" class="pill" style="display:none"></span>
+                </div>
+
+                <div class="hint" id="sa-block-msg" style="color:#ff8a8a"></div>
+              </div>
+            </div>
+
+            <!-- Historial abajo -->
+            <div class="glass card" style="max-width:1400px;margin:0 auto">
+              <div class="row" style="align-items:center">
+                <span class="tag">Historial del cliente</span>
+                <span class="right pill" id="sa-pend"></span>
+              </div>
+              <div style="max-height:62vh; overflow:auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th><th>Autorización</th><th>Empresa</th><th>Banco</th><th>Cuenta</th>
+                      <th>Nº Cheque</th><th>ID</th><th>Nombre</th><th>Tipo</th><th>Fecha cobro</th><th>Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbl-mini-hist"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- EMPRESAS -->
+          <section id="tab-empresas" class="section hidden">
+            <div class="grid cols-2">
+              <!-- IZQUIERDA -->
+              <div class="glass card">
+                <div class="row" style="align-items:center;gap:8px">
+                  <span class="tag">Registrar / Editar empresa</span>
+                  <button class="btn primary" id="btn-em-toggle">Crear nueva empresa</button>
+                  <span class="hint">El listado de la derecha siempre visible</span>
+                </div>
+
+                <!-- Form colapsable con animación -->
+                <div id="em-form-wrap" class="collapse" style="margin-top:8px">
+                  <div id="em-form" class="grid">
+                    <div class="row">
+                      <div class="col">
+                        <label style="display:flex;align-items:center;gap:.5rem">
+                          Código
+                          <span class="pill" style="font-size:.8rem">
+                            <label style="display:inline-flex;align-items:center;gap:.25rem;cursor:pointer">
+                              <input type="radio" name="em-code-mode" id="em-code-auto" checked/> Auto
+                            </label>
+                            <label style="display:inline-flex;align-items:center;gap:.25rem;cursor:pointer;margin-left:.5rem">
+                              <input type="radio" name="em-code-mode" id="em-code-manual"/> Manual
+                            </label>
+                          </span>
+                        </label>
+                        <input id="em-codigo" maxlength="3" placeholder="123"/>
+                        <div class="hint" id="em-code-hint">Se generará automáticamente un código disponible de 3 dígitos.</div>
+                      </div>
+                      <div class="col"><label>RUC</label><input id="em-ruc" placeholder="1799999999001"/></div>
+                    </div>
+                    <div class="row">
+                      <div class="col"><label>Nombre empresa</label><input id="em-nombre" placeholder="FYBECA"/></div>
+                      <div class="col"><label>Teléfono contacto</label><input id="em-telefono" placeholder="099 000 0000"/></div>
+                    </div>
+                    <div class="row">
+                      <div class="col"><label>Tipo de servicio</label>
+                        <select id="em-servicio"><option value="al_dia">Cheque al día</option><option value="posfechado">Cheque posfechado</option><option value="letra">Letra de cambio</option></select>
+                      </div>
+                      <div class="col"><label>Plazo máx. (días)</label><input id="em-plazo" type="number" min="0" value="0"/></div>
+                    </div>
+                    <div class="row">
+                      <div class="col"><label>Comisión (%)</label><input id="em-comision" type="number" step="0.01" min="0" value="0"/></div>
+                      <div class="col"><label>Monto máximo (USD)</label><input id="em-max" type="number" step="0.01" min="0" value="0"/></div>
+                    </div>
+                    <div class="row"><div class="col"><label>Mensualidad (USD)</label><input id="em-mensualidad" type="number" step="0.01" min="0" value="0"/></div></div>
+                    <div class="row" style="gap:.6rem">
+                      <button class="btn primary" id="btn-em-guardar">Guardar / Actualizar</button>
+                      <button class="btn ghost" id="btn-em-limpiar">Limpiar</button>
+                    </div>
+                    <div class="hint">No se permite cambiar el <b>código</b> una vez creado.</div>
+                  </div>
+                </div>
+
+                <!-- Listado extendido (ocupa el espacio cuando el formulario está cerrado) -->
+                <div id="em-list-extended" style="margin-top:8px">
+                  <div class="row" style="align-items:center"><span class="tag">Empresas (vista extendida)</span></div>
+                  <div style="max-height:52vh; overflow:auto">
+                    <table>
+                      <thead><tr><th>Código</th><th>RUC</th><th>Nombre</th><th>Servicio</th><th>Plazo</th><th>Comisión</th><th>Max</th><th></th></tr></thead>
+                      <tbody id="tbl-empresas-extended"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <!-- DERECHA (oculta por defecto) -->
+              <div class="glass card hidden" id="em-right">
+                <div class="row" style="gap:.6rem;align-items:center">
+                  <span class="tag">Empresas</span>
+                  <input id="em-buscar" placeholder="Buscar por RUC, nombre o código…" style="max-width:320px"/>
+                </div>
+                <div style="max-height:520px; overflow:auto">
+                  <table>
+                    <thead><tr><th>Código</th><th>RUC</th><th>Nombre</th><th>Servicio</th><th>Plazo</th><th>Comisión</th><th>Max</th><th></th></tr></thead>
+                    <tbody id="tbl-empresas"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- HISTORIAL GENERAL -->
+          <section id="tab-historial" class="section hidden">
+            <div class="glass card" style="margin-bottom:12px">
+              <div class="row" style="gap:.6rem;align-items:center">
+                <span class="tag">Filtros</span>
+                <input id="hi-f-auto" placeholder="Nº autorización" style="max-width:160px"/>
+                <input id="hi-f-empresa" placeholder="Código empresa" style="max-width:140px"/>
+                <input id="hi-f-cuenta" placeholder="Cuenta" style="max-width:180px"/>
+                <input id="hi-f-id" placeholder="Cédula/RUC" style="max-width:180px"/>
+                <input id="hi-f-desde" type="date"/><input id="hi-f-hasta" type="date"/>
+                <button class="btn" id="btn-hi-filtrar">Aplicar</button>
+                <button class="btn ghost" id="btn-hi-limpiar">Limpiar</button>
+                <span class="right"></span>
+                <button class="btn" id="btn-export">Exportar a Excel (CSV)</button>
+              </div>
+            </div>
+            <div class="glass card">
+              <div style="max-height:62vh; overflow:auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th><th>Autorización</th><th>Cód.Emp.</th><th>Empresa</th><th>Tipo</th>
+                      <th>Banco</th><th>Cuenta</th><th>Cheque</th><th>Valor</th><th>Comisión</th>
+                      <th>ID</th><th>Nombre</th><th>Teléfono</th><th>Fecha cobro</th><th>Estado</th><th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbl-historial"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- DEVOLUCIONES -->
+          <section id="tab-devoluciones" class="section hidden">
+            <div class="grid cols-2">
+              <div class="glass card">
+                <div class="row"><span class="tag">Registrar devolución</span></div>
+                <div class="grid">
+                  <label>Número de autorización</label><input id="dv-auto" placeholder="Ej. 0208251"/>
+                  <label>Motivo</label><textarea id="dv-motivo" placeholder="Detalle del motivo…"></textarea>
+                  <button class="btn danger" id="btn-dv-guardar">Marcar como devuelto</button>
+                  <div class="hint" style="color:#ff8a8a">El cliente quedará <b>bloqueado</b> por cédula/RUC y cuentas asociadas.</div>
+                </div>
+              </div>
+
+              <div class="glass card">
+                <div class="row"><span class="tag">Actualizar estado</span></div>
+                <div class="grid">
+                  <label>Número de autorización</label><input id="dv-auto-2" placeholder="Ej. 0208251"/>
+                  <label>Observación de pago</label><textarea id="dv-obs" placeholder="Ej. Cliente pagó…"></textarea>
+                  <button class="btn" id="btn-dv-desbloquear" style="background:linear-gradient(180deg,#52dba8,#2ecc71);color:#0a291d;border-color:transparent">Marcar como cancelado / Desbloquear</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="glass card" style="margin-top:12px">
+              <div class="row" style="gap:.6rem;align-items:center">
+                <span class="tag">Listado de devoluciones</span>
+                <input id="dv-buscar" placeholder="Buscar por autorización, ID o cuenta…" style="max-width:320px"/>
+              </div>
+              <div style="max-height:50vh; overflow:auto">
+                <table>
+                  <thead><tr><th>Fecha</th><th>Autorización</th><th>ID</th><th>Nombre</th><th>Cuenta</th><th>Motivo</th><th>Estado</th></tr></thead>
+                  <tbody id="tbl-devoluciones"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- USUARIOS -->
+          <section id="tab-usuarios" class="section hidden">
+            <div class="grid cols-2">
+              <div class="glass card">
+                <div class="row"><span class="tag">Crear / Editar usuario</span></div>
+                <div class="grid">
+                  <div class="row">
+                    <div class="col"><label>Usuario</label><input id="us-user" placeholder="operador1"/></div>
+                    <div class="col"><label>Contraseña</label><input id="us-pass" placeholder="••••••"/></div>
+                  </div>
+                  <div class="row">
+                    <div class="col"><label>Rol</label><select id="us-rol"><option value="admin">Interno (admin)</option><option value="externo">Externo (empresa)</option></select></div>
+                    <div class="col"><label>Código empresa (solo externo)</label><input id="us-codigo" maxlength="3" placeholder="123"/></div>
+                  </div>
+                  <div class="row">
+                    <div class="col"><label>Estado</label><select id="us-estado"><option value="activo">Activo</option><option value="inactivo">Inactivo</option></select></div>
+                  </div>
+                  <div class="row" style="gap:.6rem"><button class="btn primary" id="btn-us-guardar">Guardar / Actualizar</button><button class="btn ghost" id="btn-us-limpiar">Limpiar</button></div>
+                </div>
+              </div>
+
+              <div class="glass card">
+                <div class="row" style="gap:.6rem;align-items:center">
+                  <span class="tag">Usuarios</span>
+                  <input id="us-buscar" placeholder="Buscar por usuario, rol o empresa…" style="max-width:300px"/>
+                </div>
+                <div style="max-height:50vh; overflow:auto">
+                  <table>
+                    <thead><tr><th>Usuario</th><th>Rol</th><th>Empresa</th><th>Estado</th><th>Acciones</th></tr></thead>
+                    <tbody id="tbl-usuarios"></tbody>
+                  </table>
+                </div>
+                <div class="hint">Usuarios externos solo pueden ver el historial de su empresa y exportar.</div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <script>
+    const qs = s => document.querySelector(s);
+    const qsa = s => Array.from(document.querySelectorAll(s));
+    const fmt = n => new Intl.NumberFormat('es-EC',{minimumFractionDigits:2, maximumFractionDigits:2}).format(+n||0);
+    const nowISO = () => new Date().toISOString();
+    const shortDate = iso => iso ? new Date(iso).toLocaleDateString('es-EC') : '';
+    const DB = { get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}, set(k,v){localStorage.setItem(k,JSON.stringify(v))}, push(k,i){const a=DB.get(k,[]);a.push(i);DB.set(k,a);return a} };
+
+    // Clave del día sin ceros a la izquierda: D + M + YY
+    const todayKey = () => {
+      const d=new Date();
+      const day = d.getDate().toString();
+      const month = (d.getMonth()+1).toString();
+      const yy = d.getFullYear().toString().slice(-2);
+      return day + month + yy;
+    };
+    const genEmpresaCodigo=()=>{let c;const used=new Set(DB.get('empresas',[]).map(e=>e.codigo)); do{c=String(Math.floor(Math.random()*1000)).padStart(3,'0')}while(used.has(c)); return c;};
+    const nextAutorizacion=()=>{const k=todayKey();const m=DB.get('dailyCounters',{});m[k]=(m[k]||0)+1;DB.set('dailyCounters',m);return k+String(m[k])};
+    const byId=(arr,id)=>arr.find(x=>x.id===id);
+
+    const esc = s => (''+s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+    function ensureSeed(){
+      if(!localStorage.getItem('seeded')){
+        DB.set('empresas',[
+          {codigo:'101', ruc:'1790010010001', nombre:'FYBECA', telefono:'0990000001', servicio:'al_dia', plazo:0, comision:1.2, max:10000, mensualidad:0},
+          {codigo:'202', ruc:'1790010010002', nombre:'MAVESA', telefono:'0990000002', servicio:'posfechado', plazo:90, comision:2.0, max:5000, mensualidad:0},
+          {codigo:'303', ruc:'1790010010003', nombre:'PRONACA', telefono:'0990000003', servicio:'letra', plazo:120, comision:2.5, max:3000, mensualidad:0}
+        ]);
+        DB.set('usuarios',[{id:crypto.randomUUID(), user:'admin', pass:'1234', rol:'admin', empresa:null, estado:'activo'}]);
+        DB.set('authorizations',[]); DB.set('returns',[]); localStorage.setItem('seeded','1');
+      }
+    } ensureSeed();
+
+    /* Auth */
+    let CURRENT_USER=null;
+    function login(u,p){const us=DB.get('usuarios',[]);const x=us.find(a=>a.user===u&&a.pass===p&&a.estado==='activo'); if(x){CURRENT_USER=x;return true} if(u==='admin'&&p==='1234'){CURRENT_USER={user:'admin',rol:'admin',empresa:null,estado:'activo'};return true} return false}
+    function logout(){CURRENT_USER=null;qs('#screen-app').classList.remove('visible');qs('#screen-login').classList.add('visible');qs('#login-pass').value='';qs('#login-user').focus()}
+    qs('#btn-login').addEventListener('click',()=>{ if(login(qs('#login-user').value.trim(),qs('#login-pass').value.trim())) showApp(); else alert('Usuario o contraseña incorrectos / inactivo.'); });
+    qs('#btn-logout').addEventListener('click',logout);
+    function showApp(){
+      qs('#screen-login').classList.remove('visible'); qs('#screen-app').classList.add('visible');
+      qs('#current-user-pill').textContent=`Sesión: ${CURRENT_USER.user} — ${CURRENT_USER.rol}${CURRENT_USER.rol==='externo'&&CURRENT_USER.empresa?' ('+CURRENT_USER.empresa+')':''}`;
+      if(CURRENT_USER.rol==='externo'){ setActiveTab('historial'); qsa('[data-tab]').forEach(b=>{const t=b.dataset.tab; if(['historial'].includes(t)) b.classList.remove('hidden'); else b.classList.add('hidden');}); }
+      else { qsa('[data-tab]').forEach(b=>b.classList.remove('hidden')); setActiveTab('solicitar'); }
+      renderEmpresas(); renderHistorial(); renderDevoluciones(); renderUsuarios();
+    }
+
+    /* Tabs */
+    function setActiveTab(name){
+      qsa('.tab').forEach(el=>el.classList.toggle('active', el.dataset.tab===name));
+      ['solicitar','empresas','historial','devoluciones','usuarios'].forEach(id=>{const s=qs('#tab-'+id); if(s) s.classList.toggle('hidden', id!==name);});
+      if(name==='historial') renderHistorial(); if(name==='devoluciones') renderDevoluciones(); if(name==='usuarios') renderUsuarios();
+    }
+    qs('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]'); if(b) setActiveTab(b.dataset.tab);});
+
+    /* Enter -> siguiente */
+    function chainEnter(list){const els=list.map(s=>qs(s)).filter(Boolean); els.forEach((el,i)=>el.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();(els[i+1]||qs('#btn-solicitar'))?.focus();}}));}
+    chainEnter(['#sa-cod','#sa-banco','#sa-cuenta','#sa-cheque','#sa-valor','#sa-id','#sa-nombre','#sa-telefono','#sa-fecha']);
+
+    /* Empresas */
+    function readEmpresa(code){return DB.get('empresas',[]).find(e=>e.codigo===code)}
+    function rowsEmpresasHTML(rows){
+      return rows.map(e=>`
+        <tr><td><b>${esc(e.codigo)}</b></td><td>${esc(e.ruc)}</td><td>${esc(e.nombre)}</td><td>${esc(e.servicio)}</td><td>${e.plazo||0}</td><td>${e.comision}%</td><td>$${fmt(e.max)}</td>
+        <td><div class="row" style="gap:8px"><button class="btn" onclick='editEmpresa("${esc(e.codigo)}")'>Editar</button><button class="btn danger" onclick='delEmpresa("${esc(e.codigo)}")'>Eliminar</button></div></td></tr>
+      `).join('');
+    }
+    function renderEmpresas(){
+      const q=(qs('#em-buscar').value||'').toLowerCase();
+      const all=DB.get('empresas',[]).sort((a,b)=>a.codigo.localeCompare(b.codigo));
+      const rows=all.filter(e=>[e.codigo,e.ruc,e.nombre].join(' ').toLowerCase().includes(q));
+      qs('#tbl-empresas').innerHTML=rows.length?rowsEmpresasHTML(rows):`<tr><td colspan="8" class="muted">Sin empresas…</td></tr>`;
+      const rowsEx=all;
+      qs('#tbl-empresas-extended').innerHTML=rowsEx.length?rowsEmpresasHTML(rowsEx):`<tr><td colspan="8" class="muted">Sin empresas…</td></tr>`;
+    }
+
+    // Mostrar/ocultar formulario con animación + alternar listados
+    const showEmpresaForm = (show=true)=>{
+      const wrap = qs('#em-form-wrap');
+      const btn = qs('#btn-em-toggle');
+      wrap.classList.toggle('open', show);
+      qs('#em-list-extended').classList.toggle('hidden', show);
+      qs('#em-right').classList.toggle('hidden', !show);
+      btn.textContent = show ? 'Ocultar formulario' : 'Crear nueva empresa';
+
+      if(show){
+        qs('#em-code-auto').checked = true;
+        qs('#em-code-manual').checked = false;
+        qs('#em-codigo').disabled = true;
+        qs('#em-codigo').value = genEmpresaCodigo();
+        qs('#em-code-hint').textContent = 'Se generará automáticamente un código disponible de 3 dígitos.';
+        ['#em-ruc','#em-nombre','#em-telefono','#em-plazo','#em-comision','#em-max','#em-mensualidad'].forEach(s=>qs(s).value='');
+        qs('#em-servicio').value='al_dia';
+        qs('#em-plazo').value=0; qs('#em-comision').value=0; qs('#em-max').value=0; qs('#em-mensualidad').value=0;
+        delete qs('#em-codigo').dataset.locked;
+      }
+    };
+    qs('#btn-em-toggle').addEventListener('click',()=>{
+      const open = qs('#em-form-wrap').classList.contains('open');
+      showEmpresaForm(!open);
+    });
+
+    // Radio auto/manual
+    qs('#em-code-auto').addEventListener('change',()=>{
+      if(qs('#em-code-auto').checked){
+        if(qs('#em-codigo').dataset.locked==='1') return;
+        qs('#em-codigo').disabled=true;
+        qs('#em-codigo').value = genEmpresaCodigo();
+        qs('#em-code-hint').textContent='Se generará automáticamente un código disponible de 3 dígitos.';
+      }
+    });
+    qs('#em-code-manual').addEventListener('change',()=>{
+      if(qs('#em-code-manual').checked){
+        if(qs('#em-codigo').dataset.locked==='1') return;
+        qs('#em-codigo').disabled=false;
+        qs('#em-codigo').value='';
+        qs('#em-code-hint').textContent='Ingrese un código de 3 dígitos (no usado).';
+        qs('#em-codigo').focus();
+      }
+    });
+
+    window.editEmpresa=c=>{
+      const e=readEmpresa(c); if(!e) return;
+      showEmpresaForm(true);
+      qs('#em-code-auto').checked=false;
+      qs('#em-code-manual').checked=true;
+      qs('#em-codigo').disabled=true;
+      qs('#em-codigo').dataset.locked='1';
+      qs('#em-code-hint').textContent='Código bloqueado (no se puede cambiar).';
+
+      qs('#em-codigo').value=e.codigo;
+      qs('#em-ruc').value=e.ruc;
+      qs('#em-nombre').value=e.nombre;
+      qs('#em-telefono').value=e.telefono;
+      qs('#em-servicio').value=e.servicio;
+      qs('#em-plazo').value=e.plazo||0;
+      qs('#em-comision').value=e.comision||0;
+      qs('#em-max').value=e.max||0;
+      qs('#em-mensualidad').value=e.mensualidad||0;
+      setActiveTab('empresas');
+    };
+
+    window.delEmpresa=c=>{
+      const inAuth = DB.get('authorizations',[]).some(a=>a.codigoEmpresa===c);
+      const inUsers = DB.get('usuarios',[]).some(u=>u.empresa===c);
+      if(inAuth || inUsers){
+        return alert('No se puede eliminar: la empresa tiene registros o usuarios asociados.');
+      }
+      if(!confirm('¿Eliminar empresa?'))return;
+      DB.set('empresas',DB.get('empresas',[]).filter(e=>e.codigo!==c));
+      renderEmpresas();
+    };
+
+    qs('#em-buscar').addEventListener('input',renderEmpresas);
+    qs('#btn-em-limpiar').addEventListener('click',()=>showEmpresaForm(true));
+    qs('#btn-em-guardar').addEventListener('click',()=>{
+      let codigo=(qs('#em-codigo').value||'').trim();
+      const modoManual = qs('#em-code-manual').checked || qs('#em-codigo').dataset.locked==='1';
+      if(!modoManual){
+        codigo = genEmpresaCodigo();
+        qs('#em-codigo').value = codigo;
+      } else {
+        if(codigo.length!==3 || !/^\d{3}$/.test(codigo)) return alert('Código manual debe tener 3 dígitos.');
+        const used = new Set(DB.get('empresas',[]).map(e=>e.codigo));
+        const editingLocked = qs('#em-codigo').dataset.locked==='1';
+        if(!editingLocked && used.has(codigo)) return alert('Ese código ya existe.');
+      }
+
+      const ex=readEmpresa(codigo);
+      const data={
+        codigo,
+        ruc:qs('#em-ruc').value.trim(),
+        nombre:qs('#em-nombre').value.trim(),
+        telefono:qs('#em-telefono').value.trim(),
+        servicio:qs('#em-servicio').value,
+        plazo:+(qs('#em-plazo').value||0),
+        comision:+(qs('#em-comision').value||0),
+        max:+(qs('#em-max').value||0),
+        mensualidad:+(qs('#em-mensualidad').value||0)
+      };
+      if(ex){
+        DB.set('empresas',DB.get('empresas',[]).map(e=>e.codigo===codigo?{...e,...data,codigo:ex.codigo}:e));
+        alert(`Empresa actualizada (${codigo})`);
+      }else{
+        DB.push('empresas',data);
+        alert(`Empresa creada. Código: ${codigo}`);
+      }
+      renderEmpresas();
+      showEmpresaForm(false);
+      qs('#em-buscar').focus();
+    });
+
+    /* Solicitar */
+    function refreshEmpresaUI(){
+      const code=qs('#sa-cod').value.trim();
+      const e=readEmpresa(code);
+      qs('#sa-empresa').textContent=e?e.nombre:'—';
+      // Fecha de cobro visible solo para servicios != al_dia
+      const showFecha = !!(e && e.servicio!=='al_dia');
+      qs('#wrap-fecha-cobro').classList.toggle('hidden', !showFecha);
+      // Plazo máximo visible solo cuando hay servicio != al_dia
+      qs('#wrap-plazo').classList.toggle('hidden', !showFecha);
+      qs('#sa-plazo').value = e && showFecha ? (e.plazo||0)+' días' : '';
+    }
+    function autorrelleno(){
+      const cuenta=qs('#sa-cuenta').value.trim(); const docId=qs('#sa-id').value.trim(); const all=DB.get('authorizations',[]);
+      let last=null; if(cuenta) last=[...all].reverse().find(a=>a.cuenta===cuenta); if(!last&&docId) last=[...all].reverse().find(a=>a.idCliente===docId);
+      if(last){
+        qs('#sa-id').value=last.idCliente; qs('#sa-nombre').value=last.nombreCliente; qs('#sa-telefono').value=last.telefono;
+        renderMiniHist(last.idCliente, last.cuenta);
+      } else {
+        qs('#tbl-mini-hist').innerHTML='';
+        qs('#sa-pend').textContent='';
+      }
+    }
+    function renderMiniHist(id,cuenta){
+      const itemsAll=DB.get('authorizations',[]);
+      const items=itemsAll.filter(a=>a.idCliente===id||a.cuenta===cuenta).slice(-12).reverse();
+      qs('#tbl-mini-hist').innerHTML=items.map(a=>`
+        <tr>
+          <td>${shortDate(a.fecha)}</td><td>${esc(a.autorizacion)}</td><td>${esc(a.empresaNombre)}</td><td>${esc(a.banco)}</td><td>${esc(a.cuenta)}</td>
+          <td>${esc(a.cheque)}</td><td>${esc(a.idCliente)}</td><td>${esc(a.nombreCliente)}</td><td>${esc(a.tipo)}</td><td>${a.fechaCobro?new Date(a.fechaCobro).toLocaleDateString('es-EC'):''}</td>
+          <td>$${fmt(a.valor)}</td>
+        </tr>
+      `).join('')||`<tr><td colspan="11" class="muted">Sin historial…</td></tr>`;
+
+      // Resumen de pendientes por cobrar (posfechado/letra, fecha futura, no devuelto)
+      const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+      const pendiente = itemsAll.filter(a=>
+        (a.idCliente===id || a.cuenta===cuenta) &&
+        a.tipo!=='al_dia' &&
+        a.fechaCobro && new Date(a.fechaCobro)>=todayStart &&
+        !DB.get('returns',[]).some(r=>r.autorizacion===a.autorizacion && r.estado==='devuelto')
+      ).reduce((sum,a)=>sum + (+a.valor||0),0);
+      qs('#sa-pend').textContent = pendiente ? `Pendiente por cobrar: $${fmt(pendiente)}` : '';
+    }
+    function checkBloqueo(){
+      const docId=qs('#sa-id').value.trim(); const cuenta=qs('#sa-cuenta').value.trim(); const devols=DB.get('returns',[]);
+      const b=devols.find(d=>d.estado==='devuelto'&&(d.idCliente===docId||(d.cuentas||[]).includes(cuenta)));
+      const msg=qs('#sa-block-msg'); if(b){ msg.textContent=`Cliente bloqueado: devuelto en ${b.empresaNombre} (Aut. ${b.autorizacion})`; qs('#btn-solicitar').disabled=true; } else { msg.textContent=''; qs('#btn-solicitar').disabled=false; }
+    }
+    function limpiarFormulario(){
+      ['#sa-cod','#sa-banco','#sa-cuenta','#sa-cheque','#sa-valor','#sa-id','#sa-nombre','#sa-telefono','#sa-fecha'].forEach(s=>qs(s).value='');
+      qs('#sa-result').textContent=''; qs('#tbl-mini-hist').innerHTML=''; qs('#sa-pend').textContent='';
+      qs('#sa-block-msg').textContent=''; qs('#btn-solicitar').disabled=false;
+      refreshEmpresaUI();
+      qs('#sa-cod').focus();
+    }
+    qs('#btn-nueva').addEventListener('click', limpiarFormulario);
+    qs('#sa-cod').addEventListener('input', refreshEmpresaUI);
+    ['#sa-cuenta','#sa-id'].forEach(s=>qs(s).addEventListener('change',()=>{autorrelleno();checkBloqueo();}));
+    ['#sa-cuenta','#sa-id'].forEach(s=>qs(s).addEventListener('input',checkBloqueo));
+    ['#sa-cuenta','#sa-id','#sa-cheque'].forEach(s=>{
+      qs(s).addEventListener('keyup', e=>{ if(e.key==='Enter'){ autorrelleno(); checkBloqueo(); }});
+    });
+
+    // Burbuja para el código (centrada; cierra con botón, Enter o Esc)
+    function showAuthBubble(code, detalle=''){
+      const overlay=document.createElement('div');
+      Object.assign(overlay.style,{
+        position:'fixed', inset:'0', zIndex:'2000',
+        background:'rgba(0,0,0,.35)'
+      });
+
+      const bubble=document.createElement('div');
+      bubble.className='glass';
+      Object.assign(bubble.style,{
+        position:'fixed',
+        left:'50%', top:'50%',
+        transform:'translate(-50%, -50%) scale(.9)',
+        padding:'28px 32px',
+        borderRadius:'24px',
+        textAlign:'center',
+        transition:'transform .28s ease, opacity .25s ease',
+        maxWidth:'min(92vw,520px)',
+        opacity:'0',
+        zIndex:'2001'
+      });
+
+      bubble.innerHTML=`<div class="tag" style="justify-content:center;margin-bottom:.5rem">Autorización generada</div>
+        <div style="font-size:42px;font-weight:800;letter-spacing:1px;margin:.2rem 0 .6rem">${esc(code)}</div>
+        ${detalle?`<div class="hint" style="margin-bottom:.4rem">${esc(detalle)}</div>`:''}
+        <button class="btn primary" id="auth-ok" type="button" style="margin-top:.3rem">Entendido</button>`;
+
+      document.body.appendChild(overlay);
+      document.body.appendChild(bubble);
+
+      // Animación de entrada
+      requestAnimationFrame(()=>{
+        bubble.style.opacity='1';
+        bubble.style.transform='translate(-50%, -50%) scale(1)';
+      });
+
+      const okBtn = bubble.querySelector('#auth-ok');
+      okBtn.focus();
+
+      const keyHandler = (e)=>{
+        if(e.key === 'Enter' || e.key === 'Escape'){
+          e.preventDefault();
+          close();
+        }
+      };
+
+      function close(){
+        document.removeEventListener('keydown', keyHandler);
+        bubble.style.opacity='0';
+        bubble.style.transform='translate(-50%, -50%) scale(.9)';
+        setTimeout(()=>{
+          bubble.remove();
+          overlay.remove();
+        }, 250);
+      }
+
+      okBtn.addEventListener('click', close);
+      document.addEventListener('keydown', keyHandler);
+    }
+
+    qs('#btn-solicitar').addEventListener('click',()=>{
+      const emp=readEmpresa(qs('#sa-cod').value.trim()); if(!emp) return alert('Código de empresa inválido.');
+      const banco=qs('#sa-banco').value, cuenta=qs('#sa-cuenta').value.trim(), cheque=qs('#sa-cheque').value.trim();
+      const valor=+qs('#sa-valor').value||0, idc=qs('#sa-id').value.trim(), nombre=qs('#sa-nombre').value.trim(), tel=qs('#sa-telefono').value.trim();
+      const fechaCobro=qs('#sa-fecha').value||null;
+      if(!banco||!cuenta||!cheque||!valor||!idc||!nombre||!tel) return alert('Complete todos los campos.');
+
+      // Validaciones mínimas
+      if(!/^\d{10}(\d{3})?$/.test(idc)) return alert('Cédula/RUC inválido.');
+      if(!/^\d{7,}$/.test(cuenta.replace(/\D/g,''))) return alert('Cuenta inválida.');
+      if(!/^\d{9,}$/.test(tel.replace(/\D/g,''))) return alert('Teléfono inválido.');
+
+      if(emp.max&&valor>emp.max) return alert(`Excede el monto máximo ($${fmt(emp.max)}).`);
+
+      // Servicios no "al día": fecha obligatoria + dentro del plazo
+      if(emp.servicio!=='al_dia'){
+        if(!fechaCobro) return alert('Fecha de cobro obligatoria.');
+        const today = new Date(); today.setHours(0,0,0,0);
+        const f = new Date(fechaCobro);
+        const diffDays = Math.ceil((f - today)/86400000);
+        if(emp.plazo && diffDays > emp.plazo) return alert(`Excede el plazo máximo (${emp.plazo} días).`);
+      }
+
+      // No permitir autorizar dos veces el mismo CHEQUE para el mismo BANCO
+      const chequeRepetido = DB.get('authorizations',[]).some(a => a.banco===banco && a.cheque===cheque);
+      if(chequeRepetido) return alert('Ese número de cheque ya se encuentra autorizado para ese banco.');
+
+      const com=+(valor*(emp.comision||0)/100).toFixed(2);
+      const aut=nextAutorizacion();
+      const item={id:crypto.randomUUID(),fecha:nowISO(),autorizacion:aut,codigoEmpresa:emp.codigo,empresaNombre:emp.nombre,tipo:emp.servicio,banco,cuenta,cheque,valor,comision:com,idCliente:idc,nombreCliente:nombre,telefono:tel,fechaCobro};
+      DB.push('authorizations',item);
+
+      // Burbuja al centro
+      showAuthBubble(aut, `Comisión: $${fmt(com)}`);
+
+      renderHistorial(); autorrelleno();
+
+      // Limpiar sin escribir nada en #sa-result
+      limpiarFormulario();
+      qs('#sa-cod').focus();
+    });
+
+    /* Historial general */
+    function renderHistorial(){
+      const all=DB.get('authorizations',[]);
+      const fAuto=qs('#hi-f-auto').value.trim(), fEmp=qs('#hi-f-empresa').value.trim(), fCuenta=qs('#hi-f-cuenta').value.trim(), fId=qs('#hi-f-id').value.trim();
+      const d1=qs('#hi-f-desde').value?new Date(qs('#hi-f-desde').value):null, d2=qs('#hi-f-hasta').value?new Date(qs('#hi-f-hasta').value):null;
+      let list=all.filter(a=>{
+        if(CURRENT_USER?.rol==='externo'&&CURRENT_USER.empresa&&a.codigoEmpresa!==CURRENT_USER.empresa) return false;
+        if(fAuto && !a.autorizacion.includes(fAuto)) return false;
+        if(fEmp && a.codigoEmpresa!==fEmp) return false;
+        if(fCuenta && !a.cuenta.includes(fCuenta)) return false;
+        if(fId && !a.idCliente.includes(fId)) return false;
+        if(d1 && new Date(a.fecha)<d1) return false;
+        if(d2 && new Date(a.fecha)>new Date(d2.getTime()+86400000-1)) return false;
+        return true;
+      }).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
+      qs('#tbl-historial').innerHTML=list.map(a=>`
+        <tr>
+          <td>${shortDate(a.fecha)}</td><td><b>${esc(a.autorizacion)}</b></td><td>${esc(a.codigoEmpresa)}</td><td>${esc(a.empresaNombre)}</td><td>${esc(a.tipo)}</td>
+          <td>${esc(a.banco)}</td><td>${esc(a.cuenta)}</td><td>${esc(a.cheque)}</td><td>$${fmt(a.valor)}</td><td>$${fmt(a.comision)}</td>
+          <td>${esc(a.idCliente)}</td><td>${esc(a.nombreCliente)}</td><td>${esc(a.telefono)}</td><td>${a.fechaCobro?new Date(a.fechaCobro).toLocaleDateString('es-EC'):''}</td>
+          <td>${isDevuelto(a)?'<span class="tag">Devuelto</span>':'<span class="tag">OK</span>'}</td>
+          <td><div class="row" style="gap:8px"><button class="btn" onclick='editAuth("${a.id}")'>Editar</button><button class="btn danger" onclick='delAuth("${a.id}")'>Eliminar</button></div></td>
+        </tr>`).join('')||`<tr><td colspan="16" class="muted">Sin registros…</td></tr>`;
+    }
+    qs('#btn-hi-filtrar').addEventListener('click',renderHistorial);
+    qs('#btn-hi-limpiar').addEventListener('click',()=>{['#hi-f-auto','#hi-f-empresa','#hi-f-cuenta','#hi-f-id','#hi-f-desde','#hi-f-hasta'].forEach(s=>qs(s).value=''); renderHistorial();});
+    function isDevuelto(a){return !!DB.get('returns',[]).find(d=>d.autorizacion===a.autorizacion&&d.estado==='devuelto')}
+    window.editAuth=id=>{const a=byId(DB.get('authorizations',[]),id); if(!a) return;
+      const html=`<div class="grid">
+        <label>Banco</label><input id="ed-banco" value="${esc(a.banco)}"/><label>Cuenta</label><input id="ed-cuenta" value="${esc(a.cuenta)}"/>
+        <label>Nº Cheque</label><input id="ed-cheque" value="${esc(a.cheque)}"/><label>Valor</label><input id="ed-valor" type="number" step="0.01" value="${a.valor}"/>
+        <label>Cédula/RUC</label><input id="ed-id" value="${esc(a.idCliente)}"/><label>Nombre</label><input id="ed-nombre" value="${esc(a.nombreCliente)}"/>
+        <label>Teléfono</label><input id="ed-tel" value="${esc(a.telefono)}"/><label>Fecha cobro</label><input id="ed-fecha" type="date" value="${a.fechaCobro?new Date(a.fechaCobro).toISOString().slice(0,10):''}"/>
+      </div>`;
+      modal('Editar autorización '+a.autorizacion, html, [
+        {label:'Cancelar'},
+        {label:'Guardar', primary:true, onClick:()=>{
+          const emp=readEmpresa(a.codigoEmpresa); const val=+qs('#ed-valor').value||0; const com=+(val*(emp?.comision||0)/100).toFixed(2);
+          const upd={...a,banco:qs('#ed-banco').value,cuenta:qs('#ed-cuenta').value,cheque:qs('#ed-cheque').value,valor:val,comision:com,
+            idCliente:qs('#ed-id').value,nombreCliente:qs('#ed-nombre').value,telefono:qs('#ed-tel').value,fechaCobro:qs('#ed-fecha').value||null};
+          DB.set('authorizations',DB.get('authorizations',[]).map(x=>x.id===a.id?upd:x)); renderHistorial();
+        }}
+      ]);
+    };
+    window.delAuth=id=>{ if(!confirm('¿Eliminar autorización?'))return; DB.set('authorizations',DB.get('authorizations',[]).filter(a=>a.id!==id)); renderHistorial(); };
+
+    // Export CSV (evita filas no-dato)
+    qs('#btn-export').addEventListener('click',()=>{
+      const rowsDom=[...qs('#tbl-historial').querySelectorAll('tr')];
+      const rows=[['Fecha','Autorización','Cod.Emp','Empresa','Tipo','Banco','Cuenta','Cheque','Valor','Comisión','ID','Nombre','Teléfono','Fecha cobro','Estado']];
+      rowsDom.forEach(tr=>{
+        const tds=[...tr.children];
+        if(tds.length<15) return;
+        const cols=tds.slice(0,15).map(td=>td.textContent.trim());
+        if(cols[0] && cols[1]) rows.push(cols);
+      });
+      if(rows.length<=1){ return alert('No hay datos para exportar.'); }
+      const csv=rows.map(r=>r.map(v=>{if(v==null)v='';const s=(''+v).replace(/"/g,'""');return /[",\n]/.test(s)?`"${s}"`:s;}).join(',')).join('\n');
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='historial.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    /* Devoluciones */
+    function renderDevoluciones(){
+      const q=(qs('#dv-buscar').value||'').toLowerCase();
+      const rows=DB.get('returns',[]).filter(d=>[d.autorizacion,d.idCliente,(d.cuentas||[]).join(' ')].join(' ').toLowerCase().includes(q))
+        .sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
+      qs('#tbl-devoluciones').innerHTML=rows.map(d=>`
+        <tr><td>${shortDate(d.fecha)}</td><td><b>${esc(d.autorizacion)}</b></td><td>${esc(d.idCliente)}</td><td>${esc(d.nombreCliente)}</td><td>${esc((d.cuentas||[]).join(' / '))}</td><td>${esc(d.motivo||'')}</td><td>${d.estado==='devuelto'?'Devuelto':'Cancelado'}</td></tr>
+      `).join('')||`<tr><td colspan="7" class="muted">Sin devoluciones…</td></tr>`;
+    }
+    qs('#dv-buscar').addEventListener('input',renderDevoluciones);
+    qs('#btn-dv-guardar').addEventListener('click',()=>{
+      const num=qs('#dv-auto').value.trim(), motivo=qs('#dv-motivo').value.trim(); if(!num) return alert('Ingrese número de autorización.');
+      const a=DB.get('authorizations',[]).find(x=>x.autorizacion===num); if(!a) return alert('No se encontró la autorización.');
+      const item={id:crypto.randomUUID(),fecha:nowISO(),autorizacion:a.autorizacion,idCliente:a.idCliente,nombreCliente:a.nombreCliente,cuentas:[a.cuenta],motivo,empresaNombre:a.empresaNombre,estado:'devuelto'};
+      const list=DB.get('returns',[]); const ex=list.find(x=>x.autorizacion===a.autorizacion); if(ex){Object.assign(ex,item);DB.set('returns',list)} else {DB.push('returns',item)}
+      alert('Marcado como devuelto. Cliente bloqueado.'); renderDevoluciones(); checkBloqueo(); renderHistorial();
+    });
+    qs('#btn-dv-desbloquear').addEventListener('click',()=>{
+      const num=qs('#dv-auto-2').value.trim(), obs=qs('#dv-obs').value.trim(); if(!num) return alert('Ingrese número de autorización.');
+      const list=DB.get('returns',[]); const ex=list.find(x=>x.autorizacion===num); if(!ex) return alert('No existe devolución con ese número.');
+      ex.estado='cancelado'; ex.observacion=obs; DB.set('returns',list); alert('Cliente desbloqueado.'); renderDevoluciones(); checkBloqueo(); renderHistorial();
+    });
+
+    /* Usuarios */
+    function renderUsuarios(){
+      const q=(qs('#us-buscar').value||'').toLowerCase();
+      const rows=DB.get('usuarios',[]).filter(u=>[u.user,u.rol,u.empresa||''].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.user.localeCompare(b.user));
+      qs('#tbl-usuarios').innerHTML=rows.map(u=>`
+        <tr><td>${esc(u.user)}</td><td>${esc(u.rol)}</td><td>${esc(u.empresa||'')}</td><td>${esc(u.estado)}</td>
+        <td><div class="row" style="gap:8px"><button class="btn" onclick='editUser("${u.id}")'>Editar</button><button class="btn danger" onclick='delUser("${u.id}")'>Eliminar</button></div></td></tr>
+      `).join('')||`<tr><td colspan="5" class="muted">Sin usuarios…</td></tr>`;
+    }
+    window.editUser=id=>{const u=byId(DB.get('usuarios',[]),id); if(!u) return; qs('#us-user').value=u.user; qs('#us-pass').value=u.pass; qs('#us-rol').value=u.rol; qs('#us-codigo').value=u.empresa||''; qs('#us-estado').value=u.estado; qs('#us-user').dataset.editing=id; setActiveTab('usuarios');}
+    window.delUser=id=>{ if(!confirm('¿Eliminar usuario?'))return; DB.set('usuarios',DB.get('usuarios',[]).filter(u=>u.id!==id)); renderUsuarios(); }
+    qs('#us-buscar').addEventListener('input',renderUsuarios);
+    qs('#btn-us-limpiar').addEventListener('click',()=>{['#us-user','#us-pass','#us-codigo'].forEach(s=>qs(s).value=''); qs('#us-rol').value='admin'; qs('#us-estado').value='activo'; delete qs('#us-user').dataset.editing;});
+    qs('#btn-us-guardar').addEventListener('click',()=>{
+      const user=qs('#us-user').value.trim(), pass=qs('#us-pass').value.trim(), rol=qs('#us-rol').value, empresa=(qs('#us-codigo').value||'').trim()||null, estado=qs('#us-estado').value;
+      if(!user||!pass) return alert('Usuario y contraseña requeridos.'); if(rol==='externo'&&!empresa) return alert('Código empresa requerido para usuario externo.');
+      const idEdit=qs('#us-user').dataset.editing||null;
+      const all = DB.get('usuarios',[]);
+      const exists = all.find(u => u.user.toLowerCase()===user.toLowerCase() && u.id !== idEdit);
+      if(exists) return alert('Ese usuario ya existe.');
+      if(idEdit){ DB.set('usuarios',all.map(u=>u.id===idEdit?{...u,user,pass,rol,empresa,estado}:u)); }
+      else { DB.push('usuarios',{id:crypto.randomUUID(),user,pass,rol,empresa,estado}); }
+      alert('Usuario guardado.'); renderUsuarios(); qs('#btn-us-limpiar').click();
+    });
+
+    /* Modal simple (para ediciones) */
+    function modal(title,html,actions){
+      const wrap=document.createElement('div');
+      Object.assign(wrap.style,{position:'fixed', inset:'0', zIndex:'1000', display:'grid', placeItems:'center', background:'rgba(0,0,0,.45)'});
+      const card=document.createElement('div');
+      card.className='glass card';
+      Object.assign(card.style,{width:'min(560px,92vw)', maxHeight:'90vh', display:'flex', flexDirection:'column'});
+      const header=document.createElement('h3'); header.textContent=title; header.style.margin='.2rem 0 1rem';
+      const content=document.createElement('div'); content.className='grid'; content.innerHTML=html; Object.assign(content.style,{overflow:'auto', paddingRight:'6px', flex:'1 1 auto'});
+      const bar=document.createElement('div'); bar.className='row'; Object.assign(bar.style,{justifyContent:'end',gap:'8px',marginTop:'12px'});
+      actions.forEach(a=>{ const b=document.createElement('button'); b.className='btn'+(a.primary?' primary':''); b.textContent=a.label; b.addEventListener('click',()=>{ a.onClick&&a.onClick(); document.body.removeChild(wrap); document.body.style.overflow='';}); bar.appendChild(b);});
+      card.appendChild(header); card.appendChild(content); card.appendChild(bar); wrap.appendChild(card); document.body.appendChild(wrap); document.body.style.overflow='hidden';
+      wrap.addEventListener('click',(e)=>{ if(e.target===wrap){ document.body.removeChild(wrap); document.body.style.overflow=''; }});
+    }
+
+    /* Init */
+    renderEmpresas();
+    refreshEmpresaUI();
+  </script>
+</body>
+</html>
